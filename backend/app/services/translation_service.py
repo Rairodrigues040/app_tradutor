@@ -2,7 +2,6 @@ import os
 import re
 
 from dotenv import load_dotenv
-
 from openai import OpenAI
 
 
@@ -12,37 +11,41 @@ from openai import OpenAI
 
 load_dotenv()
 
+USE_MOCK_TRANSLATION = (
+    os.getenv("USE_MOCK_TRANSLATION", "false").lower() == "true"
+)
+
 api_key = os.getenv("OPENAI_API_KEY")
 
-if not api_key:
-    raise ValueError(
-        "OPENAI_API_KEY não encontrada no arquivo .env"
+client = None
+
+if not USE_MOCK_TRANSLATION:
+
+    if not api_key:
+        raise ValueError(
+            "OPENAI_API_KEY não encontrada no arquivo .env"
+        )
+
+    client = OpenAI(
+        api_key=api_key,
+        max_retries=0,
+        timeout=120.0
     )
 
 
-client = OpenAI(
-    api_key=api_key,
-    max_retries=0,
-    timeout=120.0
-)
-
-
 # =====================================================
-# 2. CONFIGURAÇÕES
+# 2. CONFIGURAÇÕES E LIMITES
 # =====================================================
 
 CHUNK_SIZE = 8000
 
 MODEL = "gpt-6-luna"
 
-
-# =====================================================
-# LIMITES DE CONSUMO POR DOCUMENTO
-# =====================================================
-
 MAX_TRANSLATION_CHARS = 40_000
 
 MAX_TRANSLATION_CHUNKS = 5
+
+MAX_OUTPUT_TOKENS = 10000
 
 
 # =====================================================
@@ -203,10 +206,9 @@ def translate_text(text: str) -> str:
 
     Controla o tamanho do documento antes de realizar
     qualquer chamada à API.
-
-    As exceções da OpenAI são propagadas para a camada
-    de rotas, responsável pelo tratamento HTTP.
     """
+
+    # 1. Validar texto vazio.
 
     if not text or not text.strip():
 
@@ -214,7 +216,7 @@ def translate_text(text: str) -> str:
             "O texto não pode estar vazio."
         )
 
-    # 1. Verificar o limite de caracteres.
+    # 2. Validar quantidade de caracteres.
 
     character_count = len(text)
 
@@ -222,15 +224,15 @@ def translate_text(text: str) -> str:
 
         raise ValueError(
             f"O documento possui {character_count} caracteres. "
-            f"O limite de tradução é de "
+            f"O limite permitido é de "
             f"{MAX_TRANSLATION_CHARS} caracteres."
         )
 
-    # 2. Dividir o documento em chunks.
+    # 3. Dividir texto em chunks.
 
     chunks = split_text_into_chunks(text)
 
-    # 3. Verificar a quantidade de chunks.
+    # 4. Validar quantidade de chunks.
 
     if len(chunks) > MAX_TRANSLATION_CHUNKS:
 
@@ -240,9 +242,20 @@ def translate_text(text: str) -> str:
             f"{MAX_TRANSLATION_CHUNKS} partes."
         )
 
-    translated_chunks = []
+    # 5. Executar modo simulado, se ativado.
 
-    # 4. Traduzir cada parte.
+    if USE_MOCK_TRANSLATION:
+
+        print("Modo de teste ativado: tradução simulada.")
+
+        return (
+            "[TRADUÇÃO SIMULADA PARA TESTES]\n\n"
+            + text
+        )
+
+    # 6. Executar tradução real.
+
+    translated_chunks = []
 
     for index, chunk in enumerate(chunks):
 
@@ -254,7 +267,8 @@ def translate_text(text: str) -> str:
         response = client.responses.create(
             model=MODEL,
             instructions=TRANSLATION_INSTRUCTIONS,
-            input=chunk
+            input=chunk,
+            max_output_tokens=MAX_OUTPUT_TOKENS
         )
 
         translated_text = response.output_text
@@ -267,6 +281,20 @@ def translate_text(text: str) -> str:
 
         translated_chunks.append(translated_text)
 
-    # 5. Reunir todas as partes traduzidas.
+        # Exibir consumo de tokens.
+
+        if response.usage:
+
+            print(
+                f"Tokens de entrada: "
+                f"{response.usage.input_tokens}"
+            )
+
+            print(
+                f"Tokens de saída: "
+                f"{response.usage.output_tokens}"
+            )
+
+    # 7. Reunir partes traduzidas.
 
     return "\n\n".join(translated_chunks)

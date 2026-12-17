@@ -13,9 +13,21 @@ from reportlab.platypus import (
 )
 
 
+# =====================================================
+# 1. GERAÇÃO DO PDF
+# =====================================================
+
 def generate_pdf(translated_text: str) -> bytes:
 
-    # Cria um arquivo PDF em memória
+    """
+    Gera um documento PDF com o texto traduzido.
+
+    O arquivo é produzido em memória e retornado
+    em formato de bytes para a API.
+    """
+
+    # 1. Criar arquivo em memória.
+
     buffer = BytesIO()
 
     document = SimpleDocTemplate(
@@ -26,6 +38,8 @@ def generate_pdf(translated_text: str) -> bytes:
         topMargin=2 * cm,
         bottomMargin=2 * cm
     )
+
+    # 2. Configurar estilos.
 
     styles = getSampleStyleSheet()
 
@@ -38,6 +52,14 @@ def generate_pdf(translated_text: str) -> bytes:
         spaceAfter=20
     )
 
+    subtitle_style = ParagraphStyle(
+        "CustomSubtitle",
+        parent=styles["Heading2"],
+        fontSize=12,
+        alignment=TA_CENTER,
+        spaceAfter=15
+    )
+
     body_style = ParagraphStyle(
         "CustomBody",
         parent=styles["BodyText"],
@@ -47,7 +69,8 @@ def generate_pdf(translated_text: str) -> bytes:
         spaceAfter=10
     )
 
-    # Define os elementos do documento
+    # 3. Definir elementos do documento.
+
     content = []
 
     content.append(
@@ -55,28 +78,45 @@ def generate_pdf(translated_text: str) -> bytes:
     )
 
     content.append(
-        Paragraph("Documento traduzido para português", styles["Heading2"])
+        Paragraph(
+            "Documento traduzido para português",
+            subtitle_style
+        )
     )
 
-    content.append(Spacer(1, 20))
+    content.append(
+        Spacer(1, 20)
+    )
 
-    # Divide o texto em parágrafos
-    paragraphs = translated_text.split("\n")
+    # 4. Separar os parágrafos.
+
+    paragraphs = translated_text.split("\n\n")
 
     for paragraph in paragraphs:
 
         if paragraph.strip():
 
-            safe_text = escape(paragraph)
+            # Escapar caracteres especiais.
+
+            safe_text = escape(paragraph.strip())
+
+            # Preservar quebras de linha internas.
+
+            safe_text = safe_text.replace("\n", "<br/>")
 
             content.append(
-                Paragraph(safe_text, body_style)
+                Paragraph(
+                    safe_text,
+                    body_style
+                )
             )
 
-    # Gera o PDF
+    # 5. Gerar documento.
+
     document.build(content)
 
-    # Retorna o conteúdo do PDF em bytes
+    # 6. Recuperar conteúdo em bytes.
+
     pdf_bytes = buffer.getvalue()
 
     buffer.close()
