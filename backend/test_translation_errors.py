@@ -38,10 +38,11 @@ with patch(
     try:
         translate_text(TEXT)
 
-    except RuntimeError as error:
+        raise AssertionError(
+            "Era esperado um erro APITimeoutError."
+        )
 
-        assert "demorou demais" in str(error).lower()
-
+    except APITimeoutError:
         print("TESTE 1 APROVADO: Timeout identificado.")
 
 
@@ -60,10 +61,11 @@ with patch(
     try:
         translate_text(TEXT)
 
-    except RuntimeError as error:
+        raise AssertionError(
+            "Era esperado um erro APIConnectionError."
+        )
 
-        assert "conexão com a openai" in str(error).lower()
-
+    except APIConnectionError:
         print("TESTE 2 APROVADO: Falha de conexão identificada.")
 
 
@@ -86,10 +88,11 @@ with patch(
     try:
         translate_text(TEXT)
 
-    except RuntimeError as error:
+        raise AssertionError(
+            "Era esperado um erro AuthenticationError."
+        )
 
-        assert "autenticação" in str(error).lower()
-
+    except AuthenticationError:
         print("TESTE 3 APROVADO: Erro de autenticação identificado.")
 
 
@@ -112,10 +115,11 @@ with patch(
     try:
         translate_text(TEXT)
 
-    except RuntimeError as error:
+        raise AssertionError(
+            "Era esperado um erro RateLimitError."
+        )
 
-        assert "limite de requisições" in str(error).lower()
-
+    except RateLimitError:
         print("TESTE 4 APROVADO: Limite de requisições identificado.")
 
 

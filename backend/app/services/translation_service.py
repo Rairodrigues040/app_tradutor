@@ -3,14 +3,7 @@ import re
 
 from dotenv import load_dotenv
 
-from openai import (
-    OpenAI,
-    APIError,
-    AuthenticationError,
-    RateLimitError,
-    APITimeoutError,
-    APIConnectionError
-)
+from openai import OpenAI
 
 
 # =====================================================
@@ -41,6 +34,7 @@ client = OpenAI(
 CHUNK_SIZE = 8000
 
 MODEL = "gpt-6-luna"
+
 
 # =====================================================
 # LIMITES DE CONSUMO POR DOCUMENTO
@@ -106,10 +100,6 @@ def split_text_into_chunks(
     current_chunk = ""
 
     def add_part(part: str):
-        """
-        Adiciona uma parte ao chunk atual,
-        respeitando o limite de caracteres.
-        """
 
         nonlocal current_chunk
 
@@ -129,11 +119,6 @@ def split_text_into_chunks(
             current_chunk = part
 
     def split_by_words(text_part: str):
-        """
-        Divide um trecho grande por palavras.
-
-        Preserva os espaços existentes entre elas.
-        """
 
         nonlocal current_chunk
 
@@ -147,8 +132,6 @@ def split_text_into_chunks(
                     chunks.append(current_chunk)
                     current_chunk = ""
 
-                # Divisão forçada para trechos individuais
-                # que ultrapassem o limite.
                 for i in range(0, len(word), chunk_size):
 
                     piece = word[i:i + chunk_size]
@@ -171,8 +154,6 @@ def split_text_into_chunks(
 
                 current_chunk += word
 
-    # Divide o texto em unidades menores,
-    # preservando os separadores de parágrafos e frases.
     parts = re.split(
         r'(?<=[.!?])(?=\s)|(?<=\n)',
         text
@@ -183,21 +164,17 @@ def split_text_into_chunks(
         if not part:
             continue
 
-        # Se a parte couber no chunk atual.
         if len(current_chunk) + len(part) <= chunk_size:
 
             add_part(part)
 
         else:
 
-            # Salva o chunk atual antes de continuar.
             if current_chunk:
 
                 chunks.append(current_chunk)
                 current_chunk = ""
 
-            # Se a parte ultrapassar o limite,
-            # tenta dividi-la por palavras.
             if len(part) > chunk_size:
 
                 split_by_words(part)
@@ -206,7 +183,6 @@ def split_text_into_chunks(
 
                 current_chunk = part
 
-    # Adiciona o último chunk.
     if current_chunk:
         chunks.append(current_chunk)
 
@@ -227,6 +203,9 @@ def translate_text(text: str) -> str:
 
     Controla o tamanho do documento antes de realizar
     qualquer chamada à API.
+
+    As exceções da OpenAI são propagadas para a camada
+    de rotas, responsável pelo tratamento HTTP.
     """
 
     if not text or not text.strip():
@@ -272,54 +251,21 @@ def translate_text(text: str) -> str:
             f"de {len(chunks)}..."
         )
 
-        try:
+        response = client.responses.create(
+            model=MODEL,
+            instructions=TRANSLATION_INSTRUCTIONS,
+            input=chunk
+        )
 
-            response = client.responses.create(
-                model=MODEL,
-                instructions=TRANSLATION_INSTRUCTIONS,
-                input=chunk
+        translated_text = response.output_text
+
+        if not translated_text or not translated_text.strip():
+
+            raise RuntimeError(
+                f"A tradução da parte {index + 1} retornou vazia."
             )
 
-            translated_text = response.output_text
-
-            if not translated_text or not translated_text.strip():
-
-                raise RuntimeError(
-                    f"A tradução da parte {index + 1} retornou vazia."
-                )
-
-            translated_chunks.append(translated_text)
-
-        except AuthenticationError as error:
-
-            raise RuntimeError(
-                "Falha na autenticação. Verifique sua API Key."
-            ) from error
-
-        except RateLimitError as error:
-
-            raise RuntimeError(
-                "Limite de requisições ou créditos insuficientes na OpenAI."
-            ) from error
-
-        except APITimeoutError as error:
-
-            raise RuntimeError(
-                "A tradução demorou demais para responder. Tente novamente."
-            ) from error
-
-        except APIConnectionError as error:
-
-            raise RuntimeError(
-                "Não foi possível estabelecer conexão com a OpenAI. "
-                "Verifique sua internet."
-            ) from error
-
-        except APIError as error:
-
-            raise RuntimeError(
-                f"Erro na comunicação com a OpenAI: {error}"
-            ) from error
+        translated_chunks.append(translated_text)
 
     # 5. Reunir todas as partes traduzidas.
 
